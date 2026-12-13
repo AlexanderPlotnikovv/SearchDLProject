@@ -74,7 +74,7 @@ Check unique IDs, empty texts, relevance coverage and overlap between query and 
 
 ## Search architecture
 
-The [implemented architecture](ARCHITECTURE.md) covers the offline build, retrieval paths, saved artifacts and local checks. The diagram below also includes planned fusion, reranking and demo stages.
+The [implemented architecture](ARCHITECTURE.md) covers the offline build, retrieval paths and local checks. The diagram below also includes planned fusion, reranking and demo stages.
 
 ```text
                         Question

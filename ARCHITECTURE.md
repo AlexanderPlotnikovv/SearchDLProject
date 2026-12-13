@@ -92,23 +92,8 @@ python -m src.search ivfpq "How can I learn Python fast?" --rescore -k 1
 
 All four dense indexes returned the same first question in this example. This single query illustrates the two retrieval paths. Aggregate retrieval quality remains to be measured.
 
-## Saved artifacts and verification
-
-All sizes below come from the full local build. Paths are relative to `artifacts/`.
-
-| Path | Contents | MiB |
-|---|---|---:|
-| `corpus.sqlite` | Question texts and both IDs | 47.9 |
-| `doc_ids.npy` | Original ID by row | 12.0 |
-| `bm25/` | Vocabulary and sparse postings | 45.7 |
-| `embeddings_384.npy` | Full vectors for rebuilding and rescoring | 766.0 |
-| `flat.index` | Exact index | 766.0 |
-| `hnsw.index` | Graph and full vectors | 901.7 |
-| `ivf.index` | Inverted lists and full vectors | 771.5 |
-| `ivfpq.index` | Inverted lists and compressed codes | 29.8 |
+## Verification
 
 On the local Apple Silicon Mac, encoding took about 151 seconds on MPS. Flat took 0.3 seconds, HNSW took 80 seconds and the two IVF indexes took 21 seconds together. These are individual build observations. The HNSW and IVF builds ran concurrently. Downloads and dataset preparation are excluded.
 
 Run `python -m pytest -q` to reproduce the checks. The [small tests](tests/test_search.py) use deterministic vectors and real indexes. The [full build test](tests/test_full.py) checks vector norms, reloads every branch, verifies self-exclusion, compares the IVF centroids and checks cosine scores against the source matrix. All six tests passed locally.
-
-Git ignores `data/`, `artifacts/` and `.venv/`. A fresh checkout needs the [setup and build commands](README.md#run-locally) to recreate the local files.

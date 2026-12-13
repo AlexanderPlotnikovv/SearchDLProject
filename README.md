@@ -2,11 +2,62 @@
 
 [Deep Learning for Search course project](https://go.teachbase.ru/education/listener/course_player/sessions/1408127/materials/3812031) · Fall 2026
 
-**Status** — Design and evaluation plan. Implementation and benchmark results are pending.
+**Status** — Offline indexing, BM25, dense retrieval and IVF-PQ rescoring are implemented. Fusion, reranking, evaluation and the demo are planned.
 
 The application will suggest ten existing questions as a forum user types a question in English. For example, a search for *How can I learn Python fast?* should rank *What is the quickest way to master Python?* above *How can I learn Java fast?* The corpus contains questions only.
 
 The main experiment asks how much memory and latency we can save while preserving retrieval quality. A second experiment tests whether lexical matching recovers duplicates missed by dense retrieval.
+
+## Run locally
+
+Use Python 3.12 from the repository root. Allow about 3.3 GiB for the full artifacts, plus the dataset, model cache and Python environment. The first build needs internet access.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m src.prepare --download
+python -m src.build
+python -m pytest -q
+```
+
+Preparation assigns zero-based row IDs in corpus file order and validates both supplied splits. If you already extracted Quora under `data/quora/`, omit `--download`. Rebuild all indexes after changing the corpus or its order. Keep `data/`, `artifacts/` and `.venv/` local. Git ignores them.
+
+The encoder selects a device automatically. On Apple Silicon, use `--device mps` to explicitly request the GPU. The default batch size is 256. Reduce it with `--batch-size 64` if memory is tight. On macOS, the CLI isolates PyTorch from FAISS to avoid conflicting OpenMP libraries. MiniLM is cached in `data/hf/hub/` and search runs offline.
+
+Rebuild individual stages using existing inputs. The `ivf` stage always builds both IVF variants from one set of centroids. Training uses a uniform sample of 100,000 vectors with seed 42. Every index contains the full corpus.
+
+```bash
+python -m src.build --stages bm25
+python -m src.build --stages encode --device mps
+python -m src.build --stages flat hnsw ivf --threads 8
+```
+
+### Search saved indexes
+
+```bash
+python -m src.search bm25 "How can I learn Python fast?" -k 5
+python -m src.search flat "How can I learn Python fast?"
+python -m src.search hnsw "How can I learn Python fast?" --ef-search 128
+python -m src.search ivf "How can I learn Python fast?" --nprobe 32
+python -m src.search ivfpq "How can I learn Python fast?" --nprobe 32 --rescore
+```
+
+The CLI prints score, original ID and text. The Python API defaults to 100 hits. Reuse a searcher across requests. On macOS, put calls in a main guard so the encoder worker can start safely.
+
+```python
+from src.search import Searcher, lookup
+
+if __name__ == "__main__":
+    engine = Searcher("ivfpq", nprobe=32)
+    hits = engine.search("How can I learn Python fast?", k=100, rescore=True)
+    for hit, text in zip(hits[:10], lookup(engine.root, hits[:10])):
+        print(hit.row_id, hit.doc_id, hit.score, text)
+```
+
+Pass `exclude_id` as the original BEIR string ID to omit a self-match before truncation. BM25 returns only positive matches. A blank query returns an empty list. Use `engine.search_vector(vector, k=100)` with a 384-dimensional NumPy vector to measure dense search separately from encoding. The first text request loads the encoder. Later requests reuse the model and encode the query again.
+
+Run `python -m pytest tests/test_search.py` for small offline tests. The full smoke test additionally checks all saved indexes and re-encodes a retrieved question when the artifacts are available.
 
 ## Dataset
 
@@ -22,6 +73,8 @@ Use the full [BEIR Quora corpus](https://github.com/beir-cellar/beir#available-d
 Check unique IDs, empty texts, relevance coverage and overlap between query and document IDs. During evaluation, request 101 hits per branch, remove the query itself by original ID and keep the first 100 valid hits. Preserve distinct IDs for genuine duplicates.
 
 ## Search architecture
+
+The [implemented architecture](ARCHITECTURE.md) covers the offline build, retrieval paths and local checks. The diagram below also includes planned fusion, reranking and demo stages.
 
 ```text
                         Question
@@ -99,15 +152,16 @@ Use the same 384-dimensional MiniLM embeddings throughout. Inspect vector norms 
 
 Score the top 50 RRF candidates with a [Quora cross-encoder](https://huggingface.co/cross-encoder/quora-distilroberta-base). Compare with plain RRF on identical queries. Report the sample size, ranking quality and added latency.
 
-## Planned implementation
+## Project files
 
 | File | Responsibility |
 |---|---|
 | src/prepare.py | Corpus validation, SQLite, ID mapping and evaluation splits |
 | src/build.py | Encoding and index construction |
-| src/search.py | Sparse and dense retrieval, fusion, optional rescoring and reranking |
-| src/evaluate.py | Quality metrics, resource measurements and run logs |
-| app.py | Interactive Streamlit demo |
+| src/search.py | Sparse and dense retrieval, optional exact rescoring |
+| src/text.py | Shared BM25 tokenizer and MiniLM encoder |
+| src/evaluate.py (planned) | Quality metrics, resource measurements and run logs |
+| app.py (planned) | Interactive Streamlit demo |
 
 ## Final analysis
 

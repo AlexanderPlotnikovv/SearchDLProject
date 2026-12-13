@@ -91,7 +91,7 @@ The [implemented architecture](ARCHITECTURE.md) covers the offline build, retrie
                                 |
                         SQLite text lookup
                                 |
-                      Optional cross-encoder
+                  Quora DistilRoBERTa cross-encoder
                                 |
                        Top 10 in Streamlit
 ```
@@ -108,7 +108,11 @@ The [implemented architecture](ARCHITECTURE.md) covers the offline build, retrie
 
 Each branch returns ranked row IDs and scores. Reciprocal rank fusion (RRF) adds up `1 / (60 + rank)` across lists containing each document. Ranks start at 1. Break ties by row ID. This avoids calibrating BM25 scores against cosine similarities.
 
-Fetch the top 50 texts from SQLite. Return the first ten by RRF score or rerank the 50 query–question pairs with a cross-encoder. The demo will show BM25, dense and hybrid results side by side, including latency and the original ranks of each candidate.
+The planned reranker is [`cross-encoder/quora-distilroberta-base`](https://huggingface.co/cross-encoder/quora-distilroberta-base). We chose it because it was trained to identify duplicate questions on Quora. For example, questions about learning Python and learning Java share a topic but require different answers.
+
+After RRF, fetch up to 50 candidate texts from SQLite. The cross-encoder will jointly encode each query–candidate pair and assign a duplicate score between 0 and 1. Sort by descending score, break ties by RRF rank and return the top 10.
+
+The demo will show BM25, dense and hybrid results side by side, including latency and the original ranks of each candidate.
 
 ## Storage
 
@@ -132,6 +136,7 @@ Load one FAISS configuration at a time. Flat, HNSWFlat and IVF-Flat store full v
 | 2 | HNSW and IVF-Flat | How much latency can approximate search save at a given recall? |
 | 3 | IVF-PQ with and without exact rescoring | How much memory does compression save, and how much quality can rescoring recover? |
 | 4 | BM25 + dense retrieval with RRF | Does fusion improve on each branch alone? |
+| 5 | RRF + Quora DistilRoBERTa | Does reranking improve the top 10 enough to justify the extra latency? |
 
 Use the same 384-dimensional MiniLM embeddings throughout. Inspect vector norms and similarity distributions for random pairs and labeled duplicates on development data. Select the dense branch on development data before testing fusion.
 
@@ -148,9 +153,9 @@ Use the same 384-dimensional MiniLM embeddings throughout. Inspect vector norms 
 
 **Compressed retrieval and exact rescoring.** Use 1,024 lists for both IVF indexes. Configure IVF-PQ with 48 subquantizers and 8 bits per code. Try nprobe values of 8, 32 and 64. Retrieve 1,000 valid candidates, read the corresponding original vectors through NumPy memory mapping and recompute exact cosine similarities. Keep the top 100 for RRF. Compare quality before and after rescoring. Record cache conditions because the OS can keep mapped pages in memory.
 
-### Optional reranking
+### Reranking evaluation
 
-Score the top 50 RRF candidates with a [Quora cross-encoder](https://huggingface.co/cross-encoder/quora-distilroberta-base). Compare with plain RRF on identical queries. Report the sample size, ranking quality and added latency.
+Compare the original RRF top 10 with the reranked top 10 using the same queries and candidate pools. Report the sample size, changes in nDCG@10 and MRR@10, and added p50 and p95 latency. Since the model was trained on Quora, disclose any known training overlap with BEIR Quora and flag unverified overlap as a limitation.
 
 ## Project files
 

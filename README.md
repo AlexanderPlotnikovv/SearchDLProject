@@ -74,6 +74,8 @@ Check unique IDs, empty texts, relevance coverage and overlap between query and 
 
 ## Search architecture
 
+The [implemented architecture](ARCHITECTURE.md) covers the offline build, retrieval paths, saved artifacts and local checks. The diagram below also includes planned fusion, reranking and demo stages.
+
 ```text
                         Question
                        /        \
@@ -103,8 +105,6 @@ Check unique IDs, empty texts, relevance coverage and overlap between query and 
 5. Train IVF-Flat and IVF-PQ on the same normalized vectors. Use the same coarse centroids and inner-product metric to isolate the effect of compression.
 
 ### Online retrieval
-
-See the [RRF integration guide](RRF.md) for a runnable two-branch example, the proposed fusion interface and a worked tie-breaking test.
 
 Each branch returns ranked row IDs and scores. Reciprocal rank fusion (RRF) adds up `1 / (60 + rank)` across lists containing each document. Ranks start at 1. Break ties by row ID. This avoids calibrating BM25 scores against cosine similarities.
 

@@ -122,7 +122,6 @@ Each run writes to a new directory under `results/`. Open `report.html` for the 
 - **Latency** covers index retrieval and end-to-end search separately. The standard protocol warms up on 20 queries and times 200 individual requests.
 - **Memory** includes index file sizes and peak process RSS. On macOS, the report lists the model worker separately. IVF-PQ rescoring also accesses the original vectors through a memory map.
 - **Selection** uses development data only. The [evaluation protocol](ARCHITECTURE.md#evaluation-protocol) describes the parameter sweep and selection rule.
-- **Limitation** The cross-encoder was trained on Quora. Overlap between its training pairs and BEIR evaluation pairs has not been verified.
 
 ## Code map
 

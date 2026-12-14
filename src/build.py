@@ -1,6 +1,7 @@
 """Build independent retrieval artifacts from the prepared SQLite corpus."""
 
 import argparse
+import json
 import sqlite3
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -12,6 +13,7 @@ from time import perf_counter
 import bm25s
 import numpy as np
 
+from .resources import environment, peak_rss_bytes, size_bytes
 from .text import DIM, encode, load_model, tokenize
 
 
@@ -22,7 +24,7 @@ def read_texts(root: Path) -> list[str]:
         return [row[0] for row in db.execute("SELECT text FROM questions ORDER BY row_id")]
 
 
-def build_embeddings(root: Path, batch_size: int, device: str | None) -> None:
+def build_embeddings(root: Path, batch_size: int, device: str | None) -> dict:
     """Encode length-sorted batches and restore original IDs when saving.
 
     Args:
@@ -47,9 +49,12 @@ def build_embeddings(root: Path, batch_size: int, device: str | None) -> None:
             raise ValueError("Invalid embedding norms")
         vectors[ids] = batch
         print(f"{offset + len(ids)}/{len(order)} in {perf_counter() - start:.1f}s", flush=True)
+    encode_seconds = perf_counter() - start
     vectors.flush()
     del vectors
     temp.replace(root / "embeddings_384.npy")
+    return dict(encode_seconds=encode_seconds, device=str(model.device),
+                encoder_peak_rss_bytes=peak_rss_bytes())
 
 
 def build_bm25(root: Path) -> None:
@@ -119,12 +124,19 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--device", choices=("mps", "cpu", "cuda"))
     parser.add_argument("--threads", type=int, default=8, help="FAISS CPU threads")
+    parser.add_argument("--report", type=Path, help="Write a new JSON build report")
     args = parser.parse_args()
+    if args.report and args.report.exists():
+        parser.error("Choose a new report path")
     if args.batch_size < 1 or args.threads < 1:
         parser.error("Batch size and thread count must be positive")
+    measurements = {}
+    files = {"bm25": ["bm25"], "encode": ["embeddings_384.npy"],
+             "flat": ["flat.index"], "hnsw": ["hnsw.index"], "ivf": ["ivf.index", "ivfpq.index"]}
     for stage in stages:
         if stage not in args.stages:
             continue
+        stats = {}
         start = perf_counter()
         if stage == "bm25":
             build_bm25(args.root)
@@ -132,12 +144,24 @@ def main() -> None:
             # On macOS, keep PyTorch and FAISS in separate processes.
             if sys.platform == "darwin" and len(args.stages) > 1:
                 with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
-                    pool.submit(build_embeddings, args.root, args.batch_size, args.device).result()
+                    stats = pool.submit(
+                        build_embeddings, args.root, args.batch_size, args.device
+                    ).result()
             else:
-                build_embeddings(args.root, args.batch_size, args.device)
+                stats = build_embeddings(args.root, args.batch_size, args.device)
         else:
             build_dense(args.root, stage, threads=args.threads)
-        print(f"{stage} completed in {perf_counter() - start:.1f}s", flush=True)
+        seconds = perf_counter() - start
+        print(f"{stage} completed in {seconds:.1f}s", flush=True)
+        if args.report:
+            sizes = {name: size_bytes(args.root / name) for name in files[stage]}
+            measurements[stage] = dict(seconds=seconds, files_bytes=sizes, **stats)
+    if args.report:
+        report = dict(stages=measurements, peak_rss_bytes=peak_rss_bytes(),
+                      environment=environment(), config=vars(args))
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        with args.report.open("x") as file:
+            json.dump(report, file, indent=2, default=str)
 
 
 if __name__ == "__main__":

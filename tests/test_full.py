@@ -48,3 +48,33 @@ def test_full_build() -> None:
             original = encode_query(texts[0], "cpu")
             assert original @ vectors[hits[0].row_id] > 0.999
         del engine
+
+
+@pytest.mark.skipif(
+    not (Path("artifacts/flat.index").is_file() and Path("artifacts/bm25").is_dir()
+         and any(Path("data/hf/hub").glob(
+             "models--cross-encoder--quora-distilroberta-base/snapshots/*/model.safetensors"
+         ))),
+    reason="Requires BM25, Flat and the cached Quora cross-encoder",
+)
+def test_full_cascade() -> None:
+    """Check offline retrieval, reranking and exclusion across repeated requests."""
+    from src.pipeline import SearchEngine
+
+    engine = SearchEngine(device="cpu")
+    query = "How can I learn Python fast?"
+    result = engine.search(query)
+    assert len(result.bm25) == len(result.dense) == 100
+    assert len(result.fused) == len({hit.row_id for hit in result.fused}) == 50
+    assert len(result.hits) == 10
+    assert all(hit.ce_score is not None for hit in result.hits)
+    assert result.hits == sorted(result.hits, key=lambda hit: (-hit.score, hit.rrf_rank))
+    assert [hit.text for hit in result.hits] == lookup(engine.root, result.hits)
+    for hit in result.hits:
+        assert hit.doc_id == result.fused[hit.rrf_rank - 1].doc_id
+
+    excluded = result.hits[0].doc_id
+    repeat = engine.search(query, exclude_id=excluded)
+    assert len(repeat.hits) == 10
+    for ranking in (repeat.bm25, repeat.dense, repeat.fused, repeat.hits):
+        assert all(hit.doc_id != excluded for hit in ranking)

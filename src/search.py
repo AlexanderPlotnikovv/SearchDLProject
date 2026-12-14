@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 
 import bm25s
 import numpy as np
@@ -25,7 +25,14 @@ class Hit:
     score: float
 
 
-def lookup(root: Path, hits: Sequence[Hit]) -> list[str]:
+class _HasRowId(Protocol):
+    """Both branch hits and fused candidates identify a SQLite row."""
+
+    @property
+    def row_id(self) -> int: ...
+
+
+def lookup(root: Path, hits: Sequence[_HasRowId]) -> list[str]:
     """Fetch question texts in ranking order, including repeated rows."""
     uri = (root / "corpus.sqlite").resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:

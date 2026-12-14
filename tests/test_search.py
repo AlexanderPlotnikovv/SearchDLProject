@@ -1,4 +1,4 @@
-"""Small, offline integration tests using real SQLite, BM25S and FAISS."""
+"""Small, offline integration tests using real SQLite, BM25 and FAISS."""
 
 import json
 from pathlib import Path

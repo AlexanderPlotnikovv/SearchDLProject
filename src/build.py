@@ -3,23 +3,30 @@
 import argparse
 import sqlite3
 import sys
+from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing
 from multiprocessing import get_context
 from pathlib import Path
 from time import perf_counter
 
-import bm25s
 import numpy as np
 
+from .bm25 import BM25Index
 from .text import DIM, encode, load_model, tokenize
 
 
-def read_texts(root: Path) -> list[str]:
-    """Read questions in the order shared by SQLite, BM25 and FAISS."""
+def iter_texts(root: Path) -> Iterator[str]:
+    """Stream questions in the order shared by SQLite, BM25 and FAISS."""
     uri = (root / "corpus.sqlite").resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
-        return [row[0] for row in db.execute("SELECT text FROM questions ORDER BY row_id")]
+        for (text,) in db.execute("SELECT text FROM questions ORDER BY row_id"):
+            yield text
+
+
+def read_texts(root: Path) -> list[str]:
+    """Materialize the corpus for length-sorted MiniLM batches."""
+    return list(iter_texts(root))
 
 
 def build_embeddings(root: Path, batch_size: int, device: str | None) -> None:
@@ -54,9 +61,8 @@ def build_embeddings(root: Path, batch_size: int, device: str | None) -> None:
 
 def build_bm25(root: Path) -> None:
     """Persist the inverted index. Document positions are SQLite row IDs."""
-    index = bm25s.BM25()
-    index.index([tokenize(text) for text in read_texts(root)], show_progress=False)
-    index.save(str(root / "bm25"))
+    index = BM25Index.build(tokenize(text) for text in iter_texts(root))
+    index.save(root / "bm25")
 
 
 def build_dense(root: Path, name: str, *, nlist: int = 1024, bits: int = 8, threads: int = 8) -> None:

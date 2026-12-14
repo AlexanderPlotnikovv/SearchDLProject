@@ -19,7 +19,7 @@ BEIR Quora
                   │                                        │
           Lowercase and split                     MiniLM + L2 normalization
                   │                                        │
-           BM25S postings                        embeddings_384.npy
+           BM25 postings                         embeddings_384.npy
                   │                                        │
                 bm25/                  ┌───────────┬───────┴────────────┐
                                        │           │                    │
@@ -46,9 +46,19 @@ The shared [tokenizer](src/text.py) lowercases text and extracts Unicode word se
 How can I learn Python fast? → [how, can, i, learn, python, fast]
 ```
 
-[build.py](src/build.py) passes those tokens to BM25S. Its inverted index uses a compressed sparse column matrix. Each term points to document rows and precomputed BM25 contributions. The saved index contains **5,745,581 term–document entries**.
+[build.py](src/build.py) streams questions from SQLite into our [BM25 implementation](src/bm25.py). For each question, a Python counter records how many times each term occurs. Each distinct term gets one posting for that row. For example, `python python tips` adds a single posting with frequency 2 to the list for `python`. The number of postings for a term gives its document frequency.
 
-At search time, BM25S sums the contributions for known query terms. The searcher keeps positive scores and resolves ties by ascending row ID. A query containing only unknown terms produces an empty ranking.
+Once the corpus size and average document length are known, the builder computes a weight for each posting.
+
+```text
+idf(t) = ln(1 + (N - df(t) + 0.5) / (df(t) + 0.5))
+norm(d) = k1 × (1 - b + b × length(d) / average_length)
+weight(t, d) = idf(t) × tf(t, d) × (k1 + 1) / (tf(t, d) + norm(d))
+```
+
+Here `N` counts documents, `df(t)` counts documents containing term `t`, and `tf(t, d)` counts occurrences in document `d`. We use `k1 = 1.5` to control how quickly repeated words stop adding much weight and `b = 0.75` to adjust for question length.
+
+The full corpus produced **86,108 terms and 5,745,581 postings**. A dictionary maps each term to a slice of two parallel NumPy arrays holding row IDs and precomputed weights. At query time the index memory-maps both arrays and sums the slices for matching terms into document scores. Repeating a query term repeats its contribution. Unknown terms contribute zero. Search returns positive scores in descending order and breaks ties by ascending row ID.
 
 ### Dense path
 
@@ -87,13 +97,13 @@ python -m src.search ivfpq "How can I learn Python fast?" --rescore -k 1
 
 | Method | BEIR ID | First result | Score |
 |---|---|---|---:|
-| BM25 | 35962 | How can I learn advanced Python? | 7.9679 |
+| BM25 | 35962 | How can I learn advanced Python? | 19.9198 |
 | IVF-PQ with rescoring | 57533 | How can I learn Python faster and effectively? | 0.9353 |
 
 All four dense indexes returned the same first question in this example. This single query illustrates the two retrieval paths. Aggregate retrieval quality remains to be measured.
 
 ## Verification
 
-On the local Apple Silicon Mac, encoding took about 151 seconds on MPS. Flat took 0.3 seconds, HNSW took 80 seconds and the two IVF indexes took 21 seconds together. These are individual build observations. The HNSW and IVF builds ran concurrently. Downloads and dataset preparation are excluded.
+On the local Apple Silicon Mac, building BM25 took about 3 seconds. MiniLM encoding took about 151 seconds on MPS. Flat took 0.3 seconds, HNSW took 80 seconds and the two IVF indexes took 21 seconds together. These are individual build observations. The HNSW and IVF builds ran concurrently. Downloads and dataset preparation are excluded.
 
-Run `python -m pytest -q` to reproduce the checks. The [small tests](tests/test_search.py) use deterministic vectors and real indexes. The [full build test](tests/test_full.py) checks vector norms, reloads every branch, verifies self-exclusion, compares the IVF centroids and checks cosine scores against the source matrix. All six tests passed locally.
+Run `python -m pytest -q` to reproduce the checks. The [BM25 tests](tests/test_bm25.py) compare saved scores with a direct calculation over a small corpus. The [integration tests](tests/test_search.py) use deterministic vectors and real indexes. The [full-corpus tests](tests/test_full.py) check the lexical and dense indexes independently.

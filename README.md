@@ -25,6 +25,8 @@ Preparation assigns zero-based row IDs in corpus file order and validates both s
 
 The encoder selects a device automatically. On Apple Silicon, use `--device mps` to explicitly request the GPU. The default batch size is 256. Reduce it with `--batch-size 64` if memory is tight. On macOS, the CLI isolates PyTorch from FAISS to avoid conflicting OpenMP libraries. MiniLM is cached in `data/hf/hub/` and search runs offline.
 
+If you built the earlier lexical index, run `python -m src.build --stages bm25` once. The new [BM25 implementation](src/bm25.py) uses its own file format. Existing MiniLM embeddings and FAISS indexes remain compatible.
+
 Rebuild individual stages using existing inputs. The `ivf` stage always builds both IVF variants from one set of centroids. Training uses a uniform sample of 100,000 vectors with seed 42. Every index contains the full corpus.
 
 ```bash
@@ -57,7 +59,7 @@ if __name__ == "__main__":
 
 Pass `exclude_id` as the original BEIR string ID to omit a self-match before truncation. BM25 returns only positive matches. A blank query returns an empty list. Use `engine.search_vector(vector, k=100)` with a 384-dimensional NumPy vector to measure dense search separately from encoding. The first text request loads the encoder. Later requests reuse the model and encode the query again.
 
-Run `python -m pytest tests/test_search.py` for small offline tests. The full smoke test additionally checks all saved indexes and re-encodes a retrieved question when the artifacts are available.
+Run `python -m pytest tests/test_bm25.py tests/test_search.py` for small offline tests. The full BM25 test runs as soon as the lexical index is built. The dense smoke test requires the FAISS indexes, embeddings and cached encoder.
 
 ## Dataset
 
@@ -99,7 +101,7 @@ The [implemented architecture](ARCHITECTURE.md) covers the offline build, retrie
 ### Offline indexing
 
 1. Store question text in SQLite. Give every document a stable integer row ID and keep a mapping to the original BEIR ID. Both retrieval branches use the same row IDs.
-2. Lowercase and tokenize questions consistently across indexing and search. Build an inverted index with BM25S.
+2. Lowercase and tokenize questions consistently across indexing and search. Build the inverted index and precompute BM25 weights with our [Python implementation](src/bm25.py).
 3. Encode questions in batches with [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2). Save L2-normalized 384-dimensional float32 embeddings.
 4. Build FAISS IndexFlatIP for exact search and IndexHNSWFlat for approximate graph search. Both use inner product, which equals cosine similarity for unit vectors.
 5. Train IVF-Flat and IVF-PQ on the same normalized vectors. Use the same coarse centroids and inner-product metric to isolate the effect of compression.
@@ -163,6 +165,7 @@ Compare the original RRF top 10 with the reranked top 10 using the same queries 
 |---|---|
 | src/prepare.py | Corpus validation, SQLite, ID mapping and evaluation splits |
 | src/build.py | Encoding and index construction |
+| src/bm25.py | Inverted index, BM25 weighting, persistence and scoring |
 | src/search.py | Sparse and dense retrieval, optional exact rescoring |
 | src/text.py | Shared BM25 tokenizer and MiniLM encoder |
 | src/evaluate.py (planned) | Quality metrics, resource measurements and run logs |

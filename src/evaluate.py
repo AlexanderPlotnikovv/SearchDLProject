@@ -142,7 +142,6 @@ def evaluate(args) -> Path:
     (run / "config.json").write_text(json.dumps(config, default=str, indent=2))
     print(f"Writing {run}", flush=True)
 
-    # Reuse the tail only for warmup. Keep all sampled IDs in the quality average.
     warmup = queries[-args.warmup:] if args.warmup else []
     for qid, query, _ in warmup:
         request(engine, qid, query, args)

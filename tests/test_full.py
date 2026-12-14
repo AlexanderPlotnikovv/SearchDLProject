@@ -44,7 +44,6 @@ def test_full_build() -> None:
             scores = vectors[[hit.row_id for hit in hits]] @ query
             np.testing.assert_allclose([hit.score for hit in hits], scores, atol=1e-5)
         if method == "flat":
-            # Re-encode a retrieved document to verify length sorting was undone.
             original = encode_query(texts[0], "cpu")
             assert original @ vectors[hits[0].row_id] > 0.999
         del engine

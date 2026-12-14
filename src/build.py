@@ -98,7 +98,6 @@ def build_dense(root: Path, name: str, *, nlist: int = 1024, bits: int = 8, thre
     elif name == "ivf":
         if len(vectors) < max(nlist, 2**bits):
             raise ValueError("Too few documents for the IVF and PQ codebooks")
-        # A fixed uniform sample keeps training affordable on a laptop.
         rng = np.random.default_rng(42)
         sample = rng.choice(len(vectors), min(100_000, len(vectors)), replace=False)
         training = vectors[sample]
@@ -107,7 +106,6 @@ def build_dense(root: Path, name: str, *, nlist: int = 1024, bits: int = 8, thre
         ivf.train(training)
         save(ivf, "ivf")
         del ivf
-        # The populated quantizer is reused, so only PQ codes need training.
         pq = faiss.IndexIVFPQ(coarse, DIM, nlist, 48, bits, faiss.METRIC_INNER_PRODUCT)
         pq.train(training)
         save(pq, "ivfpq")
@@ -141,7 +139,6 @@ def main() -> None:
         if stage == "bm25":
             build_bm25(args.root)
         elif stage == "encode":
-            # On macOS, keep PyTorch and FAISS in separate processes.
             if sys.platform == "darwin" and len(args.stages) > 1:
                 with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
                     stats = pool.submit(

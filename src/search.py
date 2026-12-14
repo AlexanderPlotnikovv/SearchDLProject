@@ -111,7 +111,6 @@ class Searcher:
         if not tokens:
             return []
         scores = self.sparse.get_scores(tokens)
-        # Keep ties at the cutoff so row ID can resolve them deterministically.
         limit = min(k + 1, len(scores))
         threshold = np.partition(scores, -limit)[-limit]
         rows = np.flatnonzero((scores > 0) & (scores >= threshold))
@@ -143,7 +142,7 @@ class Searcher:
         query = query / norm
         depth = max(k, 1000) if rescore else k
         scores, rows = self.index.search(query[None, :], min(depth + 1, len(self.ids)))
-        valid = rows[0] >= 0  # FAISS pads missing neighbors with -1.
+        valid = rows[0] >= 0
         hits = self._rank(rows[0, valid], scores[0, valid], depth, exclude_id)
         if not rescore or not hits:
             return hits

@@ -20,7 +20,6 @@ def test_single_positive():
 
 
 def test_multiple_positives():
-    # The ideal ordering includes the missing third positive, even for a short ranking.
     ranked = ["a", "x", "b"]
     relevant = {"a", "b", "c"}
     assert ndcg_at_k(ranked, relevant) == pytest.approx(1.5 / (1.5 + 1 / log2(3)))

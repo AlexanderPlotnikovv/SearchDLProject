@@ -2,7 +2,7 @@
 
 The project indexes **522,931 English questions** and supports two ways to find duplicates. BM25 ranks questions by matching words. MiniLM represents questions as vectors so that paraphrases can match even when their wording differs. Both paths return the same document identifiers, which makes their results directly comparable.
 
-The implementation covers dataset preparation, offline indexing, search, optional IVF-PQ rescoring and text lookup. The [README](README.md#search-architecture) also describes planned work. Fusion, cross-encoder reranking, a benchmark suite and Streamlit are outside the current build.
+The implementation covers dataset preparation, offline indexing, search, optional IVF-PQ rescoring and text lookup. The [Streamlit demo](app.py) uses [SearchEngine](src/pipeline.py) for fusion and optional cross-encoder reranking. The [experiment suite](src/experiments.py) evaluates the same cascade.
 
 ## How the offline build works
 
@@ -76,6 +76,17 @@ A full vector takes 1,536 bytes. A PQ code takes 48 bytes, a 32-fold reduction i
 3. The caller receives a ranked `list[Hit]`. Each hit contains `row_id: int`, `doc_id: str` and `score: float`. Rank is the one-based list position. BM25 and dense scores use different scales.
 4. `lookup(root, hits)` reads texts from SQLite in ranking order. Keeping lookup separate lets callers fetch only the rows they need.
 
+### Hybrid cascade
+
+[SearchEngine](src/pipeline.py) runs BM25 and one dense searcher sequentially. Both branches use the same row IDs. The engine requests up to 100 hits per branch and excludes the original query ID during evaluation.
+
+1. [Fusion](src/fusion.py) groups hits by row ID. Each branch contributes `1 / (60 + rank)` for the first occurrence of a document, starting at rank 1. A missing hit contributes zero. Exact rational arithmetic preserves ties, which are resolved by ascending row ID.
+2. The top 50 fused candidates retain both branch ranks and their RRF rank. SQLite supplies their texts. With reranking disabled, the first ten stay in RRF order.
+3. [Reranking](src/rerank.py) scores each query–candidate pair with `cross-encoder/quora-distilroberta-base` in batches of 32 by default. Scores range from 0 to 1. The engine sorts by descending score and uses RRF rank for ties. A candidate missing from the fused pool cannot be recovered.
+4. The returned `SearchResult` contains both original rankings, the fused pool, final hits and stage timings. The app requests up to 50 final hits for text reuse and displays ten. It fetches missing comparison texts separately, outside the pipeline timer.
+
+The Streamlit resource cache keeps one engine configuration at a time. A lock serializes requests to the shared engine. Changing the index or search depth can reload the engine. Switching reranking on or off reuses the same indexes.
+
 ### Example from the local build
 
 Run these commands from the repository root in the [prepared environment](README.md#run-locally).
@@ -92,8 +103,25 @@ python -m src.search ivfpq "How can I learn Python fast?" --rescore -k 1
 
 All four dense indexes returned the same first question in this example. This single query illustrates the two retrieval paths. Aggregate retrieval quality remains to be measured.
 
+## Evaluation protocol
+
+[experiments.py](src/experiments.py) runs each configuration in a separate process. All methods use the same sampled query IDs (seed 42) and full corpus. The suite compares 14 single-branch configurations and two hybrid variants.
+
+| Method | Sweep | Runs |
+|---|---|---:|
+| BM25 and exact Flat | One baseline each | 2 |
+| HNSW | efSearch 128, 256, 512 | 3 |
+| IVF-Flat, IVF-PQ and IVF-PQ with exact rescoring | nprobe 8, 32, 64 for each | 9 |
+| RRF and RRF with cross-encoder | Same selected dense branch | 2 |
+
+On development data the suite keeps the HNSW setting with the lowest index p95 among those reaching ANN Recall@100 of 0.95. If none qualifies, it keeps the fastest among those with the highest recall. The dense branch is then selected by lowest end-to-end p95 within 0.01 absolute nDCG@10 of the best eligible dense method. The same quality tolerance and latency rule select the final method across eligible baselines and both hybrid variants.
+
+The test run replays all configurations from the completed development plan. It checks the ID map digest and the saved selection. Keep the indexes, model cache and data unchanged between runs. The digest covers document IDs only.
+
+[Evaluation](src/evaluate.py) measures Recall@50 on the candidate pool before final truncation. For reranking, nDCG@10 and MRR@10 are computed before and after scoring the same pool. [Analysis](src/analysis.py) inspects embedding norms, compares labeled pairs with random unlabeled pairs and traces example documents through the cascade.
+
 ## Verification
 
 On the local Apple Silicon Mac, encoding took about 151 seconds on MPS. Flat took 0.3 seconds, HNSW took 80 seconds and the two IVF indexes took 21 seconds together. These are individual build observations. The HNSW and IVF builds ran concurrently. Downloads and dataset preparation are excluded.
 
-Run `python -m pytest -q` to reproduce the checks. The [small tests](tests/test_search.py) use deterministic vectors and real indexes. The [full build test](tests/test_full.py) checks vector norms, reloads every branch, verifies self-exclusion, compares the IVF centroids and checks cosine scores against the source matrix. All six tests passed locally.
+Run `python -m pytest -q` to reproduce the checks. The [small tests](tests/test_search.py) use deterministic vectors and real indexes. The [full build test](tests/test_full.py) checks vector norms, reloads every branch, verifies self-exclusion, compares the IVF centroids and checks cosine scores against the source matrix. The full cascade test also checks reranking and document exclusion. Run with `-rs` to identify skipped integration tests when artifacts or model weights are missing. See the [run instructions](README.md#reproduce-the-experiments) for the full suite.

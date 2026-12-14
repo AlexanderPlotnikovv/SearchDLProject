@@ -31,7 +31,6 @@ def fuse(
         raise ValueError("limit must be positive")
 
     doc_ids: dict[int, str] = {}
-    # Keep exact sums until sorting so rounding cannot break a tie.
     scores: dict[int, Fraction] = {}
     bm25_ranks: dict[int, int] = {}
     dense_ranks: dict[int, int] = {}

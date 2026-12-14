@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-import bm25s
 import numpy as np
 
+from .bm25 import BM25Index
 from .text import DIM, VectorArray, encode_query, tokenize
 
 Method = Literal["bm25", "flat", "hnsw", "ivf", "ivfpq"]
@@ -56,8 +56,8 @@ class Searcher:
         self.ids = np.load(root / "doc_ids.npy", mmap_mode="r")
         self.vectors: VectorArray | None = None
         if method == "bm25":
-            self.sparse = bm25s.BM25.load(str(root / "bm25"), mmap=True)
-            count = self.sparse.scores["num_docs"]
+            self.sparse = BM25Index.load(root / "bm25")
+            count = self.sparse.num_docs
         elif method in ("flat", "hnsw", "ivf", "ivfpq"):
             if ef_search < 1 or nprobe < 1:
                 raise ValueError("Search depth must be positive")
@@ -100,10 +100,10 @@ class Searcher:
             vector = encode_query(query, self.device)
             return self.search_vector(vector, k, exclude_id=exclude_id, rescore=rescore)
 
-        tokens = [word for word in tokenize(query) if word in self.sparse.vocab_dict]
+        tokens = [word for word in tokenize(query) if word in self.sparse.ranges]
         if not tokens:
             return []
-        scores = self.sparse.get_scores(tokens)
+        scores = self.sparse.score(tokens)
         # Keep ties at the cutoff so row ID can resolve them deterministically.
         limit = min(k + 1, len(scores))
         threshold = np.partition(scores, -limit)[-limit]

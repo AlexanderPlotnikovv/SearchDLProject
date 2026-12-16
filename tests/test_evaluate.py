@@ -36,8 +36,16 @@ def test_cutoffs_and_misses():
     perfect = evaluate.quality(["1"], {"1"}, docs)
     miss = evaluate.quality([], {"1"}, [])
     assert evaluate.summarize([perfect, miss]) == {
-        "ndcg@10": 0.5, "mrr@10": 0.5, "recall@50": 0.5,
+        "ndcg@10": 0.5, "mrr@10": 0.5, "precision@1": 0.5, "recall@50": 0.5,
     }
+
+
+def test_precision_at_1_uses_final_ranking():
+    relevant = {"09", "11"}
+    pool = ["09", "9", "11"]
+    assert evaluate.quality(pool, relevant, pool)["precision@1"] == 1
+    assert evaluate.quality(["9", "09"], relevant, pool)["precision@1"] == 0
+    assert evaluate.quality([], relevant, pool)["precision@1"] == 0
 
 
 def test_rerank_pool():
@@ -45,6 +53,7 @@ def test_rerank_pool():
     missed = evaluate.quality(pool[:10], {"49"}, pool)
     recovered = evaluate.quality(["49"], {"49"}, pool)
     assert missed["recall@50"] == recovered["recall@50"] == 1
+    assert missed["precision@1"] == 0 and recovered["precision@1"] == 1
     assert missed["rr@10"] == 0 and recovered["rr@10"] == 1
 
 
@@ -131,6 +140,20 @@ def test_build_and_evaluate_cli(dataset, monkeypatch):
     assert next(row for row in records if row["query_id"] == "09")["final"] == ["9"]
     assert len((run / "timings.jsonl").read_text().splitlines()) == 1
     summary = json.loads((run / "summary.json").read_text())
-    assert summary["quality"] == {"ndcg@10": 0.5, "mrr@10": 0.5, "recall@50": 0.5}
+    assert summary["quality"] == {"ndcg@10": 0.5, "mrr@10": 0.5, "precision@1": 0.5, "recall@50": 0.5}
     assert summary["index_bytes"] == stage["files_bytes"]
     assert summary["warmup"] == summary["timed"] == 1
+    assert summary["prewarmed_bytes"] >= stage["files_bytes"]["bm25"]
+
+
+@pytest.mark.parametrize("extra, timed", [([], 2), (["--timed", "3"], None)])
+def test_timed_defaults_to_all_queries(monkeypatch, extra, timed):
+    seen = {}
+    monkeypatch.setattr(evaluate, "evaluate", lambda args: seen.update(timed=args.timed))
+    monkeypatch.setattr(sys, "argv", ["evaluate", "bm25", "--limit", "2", *extra])
+    if timed is None:
+        with pytest.raises(SystemExit):
+            evaluate.main()
+    else:
+        evaluate.main()
+        assert seen["timed"] == timed

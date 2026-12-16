@@ -1,0 +1,171 @@
+{
+  "encode": {
+    "stages": {
+      "encode": {
+        "seconds": 400.0543634580099,
+        "files_bytes": {
+          "embeddings_384.npy": 803222144
+        },
+        "encode_seconds": 396.5969470409909,
+        "device": "mps:0",
+        "encoder_peak_rss_bytes": 1637089280
+      }
+    },
+    "peak_rss_bytes": 1637089280,
+    "environment": {
+      "platform": "macOS-26.5-arm64-arm-64bit",
+      "cpu": "Apple M4 Pro",
+      "ram_bytes": 25769803776,
+      "python": "3.12.16",
+      "packages": {
+        "numpy": "2.5.5",
+        "bm25s": "0.2.14",
+        "faiss-cpu": "1.16.1",
+        "sentence-transformers": "5.7.0",
+        "torch": "2.15.0",
+        "transformers": "5.27.1"
+      }
+    },
+    "config": {
+      "stages": [
+        "encode"
+      ],
+      "batch_size": 256,
+      "device": "mps",
+      "threads": 8
+    }
+  },
+  "hnsw": {
+    "stages": {
+      "hnsw": {
+        "seconds": 225.92657800001325,
+        "files_bytes": {
+          "hnsw.index": 945526854
+        }
+      }
+    },
+    "peak_rss_bytes": 1828683776,
+    "environment": {
+      "platform": "macOS-26.5-arm64-arm-64bit",
+      "cpu": "Apple M4 Pro",
+      "ram_bytes": 25769803776,
+      "python": "3.12.16",
+      "packages": {
+        "numpy": "2.5.5",
+        "bm25s": "0.2.14",
+        "faiss-cpu": "1.16.1",
+        "sentence-transformers": "5.7.0",
+        "torch": "2.15.0",
+        "transformers": "5.27.1"
+      }
+    },
+    "config": {
+      "stages": [
+        "hnsw"
+      ],
+      "batch_size": 256,
+      "device": "mps",
+      "threads": 8
+    }
+  },
+  "ivf": {
+    "stages": {
+      "ivf": {
+        "seconds": 15.233906624955125,
+        "files_bytes": {
+          "ivf.index": 808986659,
+          "ivfpq.index": 31258588
+        }
+      }
+    },
+    "peak_rss_bytes": 2456715264,
+    "environment": {
+      "platform": "macOS-26.5-arm64-arm-64bit",
+      "cpu": "Apple M4 Pro",
+      "ram_bytes": 25769803776,
+      "python": "3.12.16",
+      "packages": {
+        "numpy": "2.5.5",
+        "bm25s": "0.2.14",
+        "faiss-cpu": "1.16.1",
+        "sentence-transformers": "5.7.0",
+        "torch": "2.15.0",
+        "transformers": "5.27.1"
+      }
+    },
+    "config": {
+      "stages": [
+        "ivf"
+      ],
+      "batch_size": 256,
+      "device": "mps",
+      "threads": 8
+    }
+  },
+  "flat": {
+    "stages": {
+      "flat": {
+        "seconds": 0.407129333994817,
+        "files_bytes": {
+          "flat.index": 803222061
+        }
+      }
+    },
+    "peak_rss_bytes": 1665777664,
+    "environment": {
+      "platform": "macOS-26.5-arm64-arm-64bit",
+      "cpu": "Apple M4 Pro",
+      "ram_bytes": 25769803776,
+      "python": "3.12.16",
+      "packages": {
+        "numpy": "2.5.5",
+        "bm25s": "0.2.14",
+        "faiss-cpu": "1.16.1",
+        "sentence-transformers": "5.7.0",
+        "torch": "2.15.0",
+        "transformers": "5.27.1"
+      }
+    },
+    "config": {
+      "stages": [
+        "flat"
+      ],
+      "batch_size": 256,
+      "device": "mps",
+      "threads": 8
+    }
+  },
+  "bm25": {
+    "stages": {
+      "bm25": {
+        "seconds": 6.584721666993573,
+        "files_bytes": {
+          "bm25": 47871018
+        }
+      }
+    },
+    "peak_rss_bytes": 682164224,
+    "environment": {
+      "platform": "macOS-26.5-arm64-arm-64bit",
+      "cpu": "Apple M4 Pro",
+      "ram_bytes": 25769803776,
+      "python": "3.12.16",
+      "packages": {
+        "numpy": "2.5.5",
+        "bm25s": "0.2.14",
+        "faiss-cpu": "1.16.1",
+        "sentence-transformers": "5.7.0",
+        "torch": "2.15.0",
+        "transformers": "5.27.1"
+      }
+    },
+    "config": {
+      "stages": [
+        "bm25"
+      ],
+      "batch_size": 256,
+      "device": "mps",
+      "threads": 8
+    }
+  }
+}

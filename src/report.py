@@ -6,7 +6,8 @@ from html import escape
 from math import ceil, floor, log10, sqrt
 from pathlib import Path
 
-from .analysis import traces
+from .analysis import lexical_recovery, traces
+from .significance import compare, save
 
 MIB = 1024**2
 
@@ -115,10 +116,10 @@ Dev choice <strong class="selected">{escape(selected)}</strong>.</p>
 <p>Circle area shows peak main-process RSS. Hover or focus a row to highlight its point.
 Worker memory is shown separately. Lower latency and higher nDCG are better.</p>""",
             scatter(rows, selected), '<div style="overflow:auto"><table><thead><tr>']
-    columns = ["method", "ndcg@10", "mrr@10", "recall@50", "ann_recall@100",
+    columns = ["method", "ndcg@10", "mrr@10", "precision@1", "recall@50", "ann_recall@100",
                "index_p50_ms", "index_p95_ms", "end_to_end_p50_ms", "end_to_end_p95_ms",
                "index_mib", "peak_rss_mib", "worker_peak_rss_mib"]
-    titles = ["Method", "nDCG@10", "MRR@10", "Recall@50", "ANN@100", "Index p50", "Index p95",
+    titles = ["Method", "nDCG@10", "MRR@10", "Precision@1", "Recall@50", "ANN@100", "Index p50", "Index p95",
               "Total p50", "Total p95", "Index MiB", "RSS MiB", "Worker MiB"]
     body.append("".join(f"<th>{title}</th>" for title in titles) + "</tr></thead><tbody>")
     for i, row in enumerate(rows):
@@ -138,11 +139,33 @@ Worker memory is shown separately. Lower latency and higher nDCG are better.</p>
         body.append(f"""<h2>Selection on dev</h2>
 <p>The HNSW sweep retained {escape(plan['hnsw'])} with ANN Recall@100 of
 {plan['hnsw_recall']:.5f} (target 0.95, shortfall {plan['hnsw_shortfall']:.5f}).
-Both hybrid runs used {escape(plan['dense'])}. The final choice minimizes end-to-end p95
-within 0.01 nDCG@10 of the best eligible dev result.</p>""")
+IVF settings below the same target were excluded: {escape(', '.join(plan.get('below_recall', [])) or 'none')}.
+Among the remaining dense branches within 0.01 nDCG@10 of the best, {escape(plan['dense'])}
+had the lowest index p95. Dense branches share query encoding and text lookup. The final choice
+minimizes end-to-end p95 within 0.01 nDCG@10 of the best among BM25, this branch and both hybrids.</p>""")
+    body.append("<h2>Paired nDCG@10 differences</h2><table><thead><tr><th>Method</th>"
+                "<th>Baseline</th><th>Mean Δ</th><th>95% bootstrap interval</th>"
+                "<th>Wins / ties / losses</th><th>Sign test p</th></tr></thead><tbody>")
+    for row in summary["paired"]:
+        body.append(f"<tr><td>{escape(row['method'])}</td><td>{escape(row['baseline'])}</td>"
+                    f"<td>{row['delta_ndcg']:+.5f}</td>"
+                    f"<td>{row['ci_low']:+.5f} to {row['ci_high']:+.5f}</td>"
+                    f"<td>{row['wins']} / {row['ties']} / {row['losses']}</td>"
+                    f"<td>{row['sign_p']:.3g}</td></tr>")
+    body.append("</tbody></table><p>Each interval resamples queries with replacement 10,000 times. "
+                "The exact sign test counts only queries whose score changed. When few queries "
+                "change, trust the counts and the sign test over the interval.</p>")
+    lex = summary["lexical_recovery"]
+    body.append(f"""<h2>Duplicates found only by BM25</h2>
+<p>Of {lex['positives']:,} labeled duplicates, the dense branch missed {lex['missed_by_dense']:,}
+in its top 100. BM25 found {lex['found_by_bm25']:,} of them in its top 100
+({lex['queries_with_recovery']:,} queries). {lex['in_fused_pool']:,} entered the fused pool,
+{lex['in_rrf_top10']:,} reached the RRF top 10 and {lex['in_reranked_top10']:,} the reranked top 10.
+RRF removed {lex['dropped_by_rrf']:,} of the {lex['dense_top10']:,} duplicates in the dense top 10.</p>""")
     ce = summary["reranking"]
     body.append(f"""<h2>Reranking the same RRF pool</h2>
-<p>Δ nDCG@10 {ce['delta']['ndcg@10']:+.5f} · Δ MRR@10 {ce['delta']['mrr@10']:+.5f}.
+<p>Δ nDCG@10 {ce['delta']['ndcg@10']:+.5f}, Δ MRR@10 {ce['delta']['mrr@10']:+.5f},
+Δ Precision@1 {ce['delta']['precision@1']:+.5f}.
 The reranking stage took {ce['stage_ms']['p50']:.2f} ms at p50 and {ce['stage_ms']['p95']:.2f} ms at p95.
 Across the two full runs, end-to-end p50 changed by {ce['end_to_end_delta_ms']['p50']:+.2f} ms and
 p95 by {ce['end_to_end_delta_ms']['p95']:+.2f} ms.</p>
@@ -165,7 +188,7 @@ for(const row of document.querySelectorAll('[data-id]')){
 
 
 def report(run: Path, cfg: dict, results: dict, selection: dict) -> None:
-    """Generate an ordered comparison, paired reranking deltas and query traces."""
+    """Generate an ordered comparison, paired differences, BM25 recovery and query traces."""
     rows = comparison(results)
     name = "rerank_" + selection["dense"]
     ce = results[name]
@@ -174,6 +197,8 @@ def report(run: Path, cfg: dict, results: dict, selection: dict) -> None:
         writer = csv.DictWriter(file, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
+    paired_rows = compare(run, selection, cfg["query_ids"])
+    save(run / "paired.csv", paired_rows)
     paired = dict(before=ce["before_rerank"], after=ce["quality"], delta=ce["delta"],
                   stage_ms=ce["latency_ms"]["rerank"],
                   end_to_end_delta_ms={p: ce["latency_ms"]["end_to_end"][p]
@@ -187,7 +212,8 @@ def report(run: Path, cfg: dict, results: dict, selection: dict) -> None:
                    vectors=json.loads(vectors.read_text()) if vectors.exists() else None,
                    split=cfg["split"], smoke=cfg["smoke"], queries=cfg["limit"],
                    warmup=cfg["warmup"], timed=cfg["timed"], selection=selection,
-                   rows=rows, reranking=paired, build=builds,
+                   rows=rows, reranking=paired, paired=paired_rows, build=builds,
+                   lexical_recovery=lexical_recovery(run, selection["dense"], cfg),
                    examples=traces(run / name / "rankings.jsonl", cfg))
     (run / "report.html").write_text(html(summary), encoding="utf-8")
     (run / "summary.json").write_text(json.dumps(summary, indent=2))

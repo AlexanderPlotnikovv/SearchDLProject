@@ -106,24 +106,28 @@ def configuration(root, data, device, threads, batch_size, cache_note, split, li
     if len(queries) != limit:
         raise ValueError(f"{split} needs {limit} eligible queries")
     return dict(root=str(root.resolve()), data=str(data.resolve()), seed=42, split=split,
-                limit=limit, timed=3 if smoke else 200, warmup=1 if smoke else 20,
+                limit=limit, timed=3 if smoke else limit, warmup=1 if smoke else 20,
                 smoke=smoke, threads=threads, batch_size=batch_size, device=device,
                 cache_note=cache_note, id_digest=id_digest(root), query_ids=[q[0] for q in queries])
 
 
-def choose(candidates: list[Method], results: dict) -> Method:
-    """Minimize end-to-end p95 within 0.01 absolute nDCG@10 of the best."""
+def choose(candidates: list[Method], results: dict, stage: str = "end_to_end") -> Method:
+    """Minimize the p95 of one stage within 0.01 absolute nDCG@10 of the best."""
     def quality(m):
         return results[m.name]["quality"]["ndcg@10"]
 
     cutoff = max(map(quality, candidates)) - 0.01
     eligible = [m for m in candidates if quality(m) >= cutoff]
-    return min(eligible, key=lambda m: (results[m.name]["latency_ms"]["end_to_end"]["p95"],
+    return min(eligible, key=lambda m: (results[m.name]["latency_ms"][stage]["p95"],
                                         -quality(m), m.name))
 
 
 def dense_selection(results: dict) -> tuple[list[Method], dict]:
-    """Apply the HNSW recall guard before selecting a dense branch."""
+    """Apply one recall guard to every ANN index, then compare retrieval time.
+
+    Dense branches share query encoding and text lookup, so only index latency
+    separates them. Their end-to-end differences are run-to-run noise.
+    """
     methods = grid()
     graph = [m for m in methods if m.method == "hnsw"]
 
@@ -133,21 +137,23 @@ def dense_selection(results: dict) -> tuple[list[Method], dict]:
     qualified = [m for m in graph if recall(m) >= 0.95]
     candidates = qualified or [m for m in graph if recall(m) == max(map(recall, graph))]
     hnsw = min(candidates, key=lambda m: results[m.name]["latency_ms"]["index"]["p95"])
-    eligible = [m for m in methods if m.method != "hnsw" or m == hnsw]
-    dense = choose([m for m in eligible if m.method != "bm25"], results)
+    excluded = [m.name for m in methods if m.method in ("ivf", "ivfpq") and recall(m) < 0.95]
+    eligible = [m for m in methods if (m.method != "hnsw" or m == hnsw) and m.name not in excluded]
+    dense = choose([m for m in eligible if m.method != "bm25"], results, "index")
     info = dict(hnsw=hnsw.name, hnsw_recall=recall(hnsw), hnsw_target_met=bool(qualified),
-                hnsw_shortfall=max(0.0, 0.95 - recall(hnsw)), dense=dense.name)
+                hnsw_shortfall=max(0.0, 0.95 - recall(hnsw)), below_recall=excluded,
+                dense=dense.name)
     return eligible, info
 
 
 def finish_dev(run: Path, cfg: dict, results: dict) -> dict:
-    """Lock the dense branch first, then compare both cascade variants."""
+    """Lock the dense branch first, then decide whether fusion or reranking pays off."""
     eligible, info = dense_selection(results)
     branch = next(m for m in eligible if m.name == info["dense"])
     hybrids = [branch.hybrid(stage) for stage in HYBRID]
     for method in hybrids:
         results[method.name] = evaluate_one(run, cfg, method)
-    winner = choose(eligible + hybrids, results)
+    winner = choose([Method("bm25"), branch, *hybrids], results)
     info["selected"] = winner.name
     info["methods"] = [asdict(m) for m in grid() + hybrids]
     write(run / "selection.json", info)
@@ -205,7 +211,8 @@ def main() -> None:
     parser.add_argument("--device", choices=("mps", "cpu", "cuda"))
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--skip-build", action="store_true", help="Omit isolated build profiling")
-    parser.add_argument("--cache-note", default="Sequential runs, OS page cache retained, no explicit flush")
+    parser.add_argument("--cache-note", default="Sequential runs, OS page cache retained, "
+                                                "mapped files read before warmup")
     args = parser.parse_args()
     frozen = None
     if args.test_from:
@@ -218,7 +225,7 @@ def main() -> None:
         if min(args.threads, args.batch_size) < 1:
             parser.error("Use positive thread and batch counts")
         cfg = configuration(args.root, args.data, args.device, args.threads, args.batch_size,
-                            args.cache_note, "dev", 4 if args.smoke else 1000, args.smoke)
+                            args.cache_note, "dev", 4 if args.smoke else 5000, args.smoke)
     cfg["profile_build"] = args.all and not args.skip_build
     suffix = "smoke" if args.smoke else cfg["split"]
     run = args.output / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ_") + suffix)

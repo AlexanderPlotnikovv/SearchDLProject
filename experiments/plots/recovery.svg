@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="365" viewBox="0 0 960 365" role="img"><title>Where BM25 recovered labeled duplicates</title>
+<rect width="100%" height="100%" fill="#fff"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="32.00" y="40.00" fill="#142F48" font-size="24" text-anchor="start" font-weight="700">Where BM25 recovered labeled duplicates</text>
+<text x="32.00" y="68.00" fill="#486076" font-size="16" text-anchor="start" font-weight="400">The last two rows count query–document pairs from the same fused pool.</text>
+<text x="32.00" y="116.00" fill="#142F48" font-size="17" text-anchor="start" font-weight="700">Missing from HNSW top 100</text>
+<rect x="329.00" y="100.00" width="528.00" height="20.00" fill="#4269B0"/>
+<text x="912.00" y="116.00" fill="#142F48" font-size="18" text-anchor="end" font-weight="700">394</text>
+<text x="32.00" y="169.00" fill="#142F48" font-size="17" text-anchor="start" font-weight="700">Found in BM25 top 100</text>
+<rect x="329.00" y="153.00" width="131.33" height="20.00" fill="#4269B0"/>
+<text x="912.00" y="169.00" fill="#142F48" font-size="18" text-anchor="end" font-weight="700">98</text>
+<text x="32.00" y="222.00" fill="#142F48" font-size="17" text-anchor="start" font-weight="700">Kept in RRF top 50</text>
+<rect x="329.00" y="206.00" width="44.22" height="20.00" fill="#4269B0"/>
+<text x="912.00" y="222.00" fill="#142F48" font-size="18" text-anchor="end" font-weight="700">33</text>
+<text x="32.00" y="275.00" fill="#142F48" font-size="17" text-anchor="start" font-weight="700">RRF top 10</text>
+<rect x="329.00" y="259.00" width="5.36" height="20.00" fill="#007A70"/>
+<text x="912.00" y="275.00" fill="#142F48" font-size="18" text-anchor="end" font-weight="700">4</text>
+<text x="32.00" y="328.00" fill="#142F48" font-size="17" text-anchor="start" font-weight="700">Reranked top 10</text>
+<rect x="329.00" y="312.00" width="25.46" height="20.00" fill="#007A70"/>
+<text x="912.00" y="328.00" fill="#142F48" font-size="18" text-anchor="end" font-weight="700">19</text>
+<rect x="32.00" y="243.00" width="884.00" height="1.00" fill="#DCE6EB"/>
+</g></svg>

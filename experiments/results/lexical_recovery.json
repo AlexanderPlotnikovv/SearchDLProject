@@ -1,0 +1,15 @@
+{
+  "queries": 10000,
+  "positives": 15675,
+  "missed_by_dense": 394,
+  "found_by_bm25": 98,
+  "queries_with_recovery": 67,
+  "in_fused_pool": 33,
+  "in_rrf_top10": 4,
+  "in_reranked_top10": 19,
+  "dense_top10": 13369,
+  "dropped_by_rrf": 1038,
+  "added_by_rrf": 414,
+  "first_hit_gained": 1151,
+  "first_hit_lost": 1787
+}

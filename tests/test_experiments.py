@@ -1,6 +1,7 @@
 """Validate the README grid, dev selection and frozen test replay without model downloads."""
 
 import argparse
+import json
 from dataclasses import asdict
 
 import numpy as np
@@ -11,7 +12,7 @@ from src import analysis, experiments as exp, report
 
 def sample(quality=.9, latency=10, recall=.99):
     return {
-        "quality": {"ndcg@10": quality, "mrr@10": .8, "recall@50": .92, "ann_recall@100": recall},
+        "quality": {"ndcg@10": quality, "mrr@10": .8, "precision@1": .7, "recall@50": .92, "ann_recall@100": recall},
         "latency_ms": {"index": {"p50": latency/3, "p95": latency/2},
                        "end_to_end": {"p50": latency/2, "p95": latency}},
         "index_bytes": {"index": 2**20}, "peak_rss_bytes": 100 * 2**20,
@@ -61,6 +62,20 @@ def test_branch_inheritance_and_final_choice(tmp_path, monkeypatch):
     assert plan["dense"] == "ivfpq_64_rescore"
     assert plan["selected"] == "rrf_ivfpq_64_rescore"
     assert plan == exp.read(tmp_path / "selection.json")
+
+
+def test_recall_guard_covers_ivf_and_index_latency_decides():
+    results = {m.name: sample(.80) for m in exp.grid()}
+    results["flat"] = sample(.90)
+    results["flat"]["latency_ms"] = {"index": {"p50": 4, "p95": 5}, "end_to_end": {"p50": 1, "p95": 2}}
+    results["ivf_64"] = sample(.895, recall=.96)
+    results["ivf_64"]["latency_ms"] = {"index": {"p50": 1, "p95": 2}, "end_to_end": {"p50": 9, "p95": 20}}
+    results["ivf_32"] = sample(.895, recall=.93)
+    results["ivf_32"]["latency_ms"] = {"index": {"p50": .5, "p95": 1}, "end_to_end": {"p50": 1, "p95": 1}}
+    eligible, info = exp.dense_selection(results)
+    assert info["dense"] == "ivf_64"
+    assert "ivf_32" in info["below_recall"] and "ivf_32" not in {m.name for m in eligible}
+    assert "ivf_64" not in info["below_recall"] and "flat" in {m.name for m in eligible}
 
 
 def test_replay_never_reselects(tmp_path, monkeypatch):
@@ -114,6 +129,26 @@ def test_cosine_distribution():
     assert stats["mean"] == 0
 
 
+def test_lexical_recovery(tmp_path, monkeypatch):
+    fused = ["a", "x", "b"]
+    rows = {"rrf_flat": dict(query_id="q", bm25=["b", "c"], dense=["a", "x"], fused=fused, final=["x", "b"]),
+            "rerank_flat": dict(query_id="q", fused=fused, final=["b", "a"])}
+    for name, row in rows.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "rankings.jsonl").write_text(json.dumps(row) + "\n")
+    monkeypatch.setattr(analysis, "load_queries", lambda *_: [("q", "text", {"a", "b", "c", "d"})])
+    cfg = dict(data=tmp_path, split="dev", limit=1, seed=42)
+    stats = analysis.lexical_recovery(tmp_path, "flat", cfg)
+    assert stats == dict(queries=1, positives=4, missed_by_dense=3, found_by_bm25=2,
+                         queries_with_recovery=1, in_fused_pool=1, in_rrf_top10=1,
+                         in_reranked_top10=1, dense_top10=1, dropped_by_rrf=1,
+                         added_by_rrf=1, first_hit_gained=1, first_hit_lost=0)
+    rows["rerank_flat"]["fused"] = ["b"]
+    (tmp_path / "rerank_flat" / "rankings.jsonl").write_text(json.dumps(rows["rerank_flat"]))
+    with pytest.raises(ValueError):
+        analysis.lexical_recovery(tmp_path, "flat", cfg)
+
+
 def test_suite_member_writes_stable_run_dir(tmp_path, monkeypatch):
     cfg = dict(root="artifacts", data="data/quora", split="dev", seed=42, limit=4, warmup=1,
                timed=3, threads=8, batch_size=32, device="mps", cache_note="warm",
@@ -134,7 +169,8 @@ def test_suite_member_writes_stable_run_dir(tmp_path, monkeypatch):
 
 
 def test_html_and_csv(tmp_path, monkeypatch):
-    cfg = {"split": "dev", "smoke": True, "limit": 4, "warmup": 1, "timed": 3, "threads": 8}
+    cfg = {"split": "dev", "smoke": True, "limit": 4, "warmup": 1, "timed": 3, "threads": 8,
+           "query_ids": ["1", "2"]}
     (tmp_path / "flat").mkdir()
     exp.write(tmp_path / "flat/config.json",
               {"environment": {"ram_bytes": None, "cpu": "test", "python": "3.12"}})
@@ -142,12 +178,22 @@ def test_html_and_csv(tmp_path, monkeypatch):
     results["flat"]["device"] = "cpu"
     ce = results["rerank_flat"]
     ce["latency_ms"]["rerank"] = {"p50": 1., "p95": 2.}
-    ce.update(before_rerank=sample()["quality"], delta={"ndcg@10": .01, "mrr@10": .02})
+    ce.update(before_rerank=sample()["quality"], delta={"ndcg@10": .01, "mrr@10": .02, "precision@1": -.03})
     monkeypatch.setattr(report, "traces", lambda *_: {})
+    paired = [dict(method="rerank_flat", baseline="rrf_flat", queries=2, delta_ndcg=-.25,
+                   ci_low=-.5, ci_high=0., wins=0, ties=1, losses=1, sign_p=1.)]
+    monkeypatch.setattr(report, "compare", lambda *_: paired)
+    monkeypatch.setattr(report, "lexical_recovery", lambda *_: dict(
+        queries=2, positives=4, missed_by_dense=2, found_by_bm25=1, queries_with_recovery=1,
+        in_fused_pool=1, in_rrf_top10=0, in_reranked_top10=1, dense_top10=2, dropped_by_rrf=1))
     report.report(tmp_path, cfg, results, {"dense": "flat", "selected": "rrf_flat"})
     assert len((tmp_path / "summary.csv").read_text().splitlines()) == 4
+    assert (tmp_path / "paired.csv").read_text().splitlines()[1].startswith("rerank_flat,rrf_flat")
     page = (tmp_path / "report.html").read_text()
+    assert "precision@1" in (tmp_path / "summary.csv").read_text().splitlines()[0]
+    assert "<th>Precision@1</th>" in page and "Δ Precision@1 -0.03000" in page
     assert page.count("<circle ") == 3 and "Smoke check" in page
+    assert "0 / 1 / 1" in page and "BM25 found 1 of them" in page
     assert exp.read(tmp_path / "summary.json")["reranking"]["stage_ms"]["p95"] == 2.
 
 

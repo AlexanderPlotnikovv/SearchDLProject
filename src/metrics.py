@@ -16,6 +16,11 @@ def _top(ranked: Sequence[str], k: int) -> Sequence[str]:
     return top
 
 
+def precision_at_1(ranked: Sequence[str], relevant: Set[str]) -> float:
+    """Return one for a relevant first result and zero for a miss or empty ranking."""
+    return float(len(ranked) > 0 and ranked[0] in relevant)
+
+
 def ndcg_at_k(ranked: Sequence[str], relevant: Set[str], k: int = 10) -> float:
     """Binary nDCG. The ideal ranking includes positives missed by retrieval."""
     top = _top(ranked, k)

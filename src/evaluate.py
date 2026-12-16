@@ -12,7 +12,8 @@ from statistics import fmean
 from time import perf_counter
 
 from . import text
-from .metrics import ann_recall_at_k, ndcg_at_k, percentiles_ms, recall_at_k, reciprocal_rank_at_k
+from .metrics import (ann_recall_at_k, ndcg_at_k, percentiles_ms, precision_at_1,
+                      recall_at_k, reciprocal_rank_at_k)
 from .pipeline import SearchEngine
 from .prepare import questions
 from .resources import environment, peak_rss_bytes, size_bytes
@@ -44,6 +45,7 @@ def load_queries(data: Path, split: str, limit: int, seed: int) -> list[tuple[st
 def quality(ranked: list[str], relevant: set[str], pool: list[str]) -> dict[str, float]:
     """Keep candidate recall independent of the final top-10 truncation."""
     return {"ndcg@10": ndcg_at_k(ranked, relevant),
+            "precision@1": precision_at_1(ranked, relevant),
             "rr@10": reciprocal_rank_at_k(ranked, relevant),
             "recall@50": recall_at_k(pool, relevant)}
 
@@ -116,6 +118,21 @@ def flat_reference(path: Path, args, ids: list[str]):
             yield row["final"]
 
 
+def prewarm(args) -> int:
+    """Read mapped files once so that the previous run does not decide page cache misses."""
+    paths = [args.root / "corpus.sqlite", args.root / "doc_ids.npy"]
+    if args.method in ("bm25", *HYBRID):
+        paths.extend(sorted((args.root / "bm25").iterdir()))
+    if args.rescore:
+        paths.append(args.root / "embeddings_384.npy")
+    total = 0
+    for path in paths:
+        with path.open("rb") as file:
+            while block := file.read(1 << 20):
+                total += len(block)
+    return total
+
+
 def evaluate(args) -> Path:
     """Run one method, saving the IDs, settings, per-query rankings and measurements."""
     import faiss
@@ -131,6 +148,7 @@ def evaluate(args) -> Path:
                               batch_size=args.batch_size)
     else:
         engine = Searcher(method, args.root, **options)
+    warmed = prewarm(args)
 
     run = args.run_dir or args.output / (
         datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ_") + args.method
@@ -175,6 +193,7 @@ def evaluate(args) -> Path:
              for name in indexes}
     summary = dict(queries=len(rows), warmup=len(warmup), timed=len(timings),
                    quality=summarize(rows), index_bytes=sizes, peak_rss_bytes=peak_rss_bytes(),
+                   prewarmed_bytes=warmed,
                    latency_ms={key: percentiles_ms([t[key] for t in timings])
                                for key in timings[0] if key != "query_id"})
     if method != "bm25":
@@ -190,7 +209,7 @@ def evaluate(args) -> Path:
         before = summarize(baseline)
         summary["before_rerank"] = before
         summary["delta"] = {key: summary["quality"][key] - before[key]
-                            for key in ("ndcg@10", "mrr@10")}
+                            for key in ("ndcg@10", "mrr@10", "precision@1")}
     report = json.dumps(summary, indent=2)
     (run / "summary.json").write_text(report)
     print(report)
@@ -208,10 +227,10 @@ def main() -> None:
     destination.add_argument("--output", type=Path, default=Path("results"))
     destination.add_argument("--run-dir", type=Path, help="Exact new directory for a suite member")
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
-    parser.add_argument("--limit", type=int, help="Default 1000 dev or all 10000 test queries")
+    parser.add_argument("--limit", type=int, help="Default all 5000 dev or 10000 test queries")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--warmup", type=int, default=20)
-    parser.add_argument("--timed", type=int, default=200)
+    parser.add_argument("--timed", type=int, help="Timed requests. Default all queries")
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"))
     parser.add_argument("--threads", type=int, default=8, help="FAISS CPU threads")
     parser.add_argument("--batch-size", type=int, default=32, help="Cross-encoder pairs per batch")
@@ -221,10 +240,14 @@ def main() -> None:
     parser.add_argument("--cache-note", default="unspecified", help="Describe OS page cache conditions")
     args = parser.parse_args()
     if args.limit is None:
-        args.limit = 1000 if args.split == "dev" else 10000
+        args.limit = 5000 if args.split == "dev" else 10000
+    if args.timed is None:
+        args.timed = args.limit
     if args.warmup < 0 or min(args.limit, args.timed, args.threads, args.batch_size,
                               args.ef_search, args.nprobe) < 1:
         parser.error("Use positive sizes and a nonnegative warmup")
+    if args.timed > args.limit:
+        parser.error("--timed cannot exceed --limit")
     if args.rescore and (args.dense if args.method in HYBRID else args.method) != "ivfpq":
         parser.error("--rescore requires IVF-PQ")
     if args.method in ANN and not args.flat_run:

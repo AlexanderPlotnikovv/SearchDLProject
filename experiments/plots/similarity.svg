@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="370" viewBox="0 0 960 370" role="img"><title>Cosine similarity of question pairs</title>
+<rect width="100%" height="100%" fill="#fff"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="32.00" y="40.00" fill="#142F48" font-size="24" text-anchor="start" font-weight="700">Cosine similarity of question pairs</text>
+<text x="32.00" y="68.00" fill="#486076" font-size="16" text-anchor="start" font-weight="400">Cosine bins of width 0.05 across 5,000 dev queries</text>
+<text x="68.00" y="324.00" fill="#486076" font-size="14" text-anchor="end" font-weight="400">0%</text>
+<rect x="80.00" y="319.00" width="840.00" height="1.00" fill="#DCE6EB"/>
+<text x="68.00" y="254.00" fill="#486076" font-size="14" text-anchor="end" font-weight="400">10%</text>
+<rect x="80.00" y="249.00" width="840.00" height="1.00" fill="#DCE6EB"/>
+<text x="68.00" y="184.00" fill="#486076" font-size="14" text-anchor="end" font-weight="400">20%</text>
+<rect x="80.00" y="179.00" width="840.00" height="1.00" fill="#DCE6EB"/>
+<text x="68.00" y="114.00" fill="#486076" font-size="14" text-anchor="end" font-weight="400">30%</text>
+<rect x="80.00" y="109.00" width="840.00" height="1.00" fill="#DCE6EB"/>
+<text x="80.00" y="345.00" fill="#486076" font-size="14" text-anchor="middle" font-weight="400">-1</text>
+<text x="290.00" y="345.00" fill="#486076" font-size="14" text-anchor="middle" font-weight="400">-0.5</text>
+<text x="500.00" y="345.00" fill="#486076" font-size="14" text-anchor="middle" font-weight="400">0</text>
+<text x="710.00" y="345.00" fill="#486076" font-size="14" text-anchor="middle" font-weight="400">0.5</text>
+<text x="920.00" y="345.00" fill="#486076" font-size="14" text-anchor="middle" font-weight="400">1</text>
+<rect x="81.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="102.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="123.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="144.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="165.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="186.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="207.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="228.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="249.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="270.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="291.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="312.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="333.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="354.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="375.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="396.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="417.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="438.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="459.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="480.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="501.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="522.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="543.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="564.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="585.00" y="319.00" width="19.00" height="0.00" fill="#007A70"/>
+<rect x="606.00" y="318.91" width="19.00" height="0.09" fill="#007A70"/>
+<rect x="627.00" y="318.91" width="19.00" height="0.09" fill="#007A70"/>
+<rect x="648.00" y="318.91" width="19.00" height="0.09" fill="#007A70"/>
+<rect x="669.00" y="318.27" width="19.00" height="0.73" fill="#007A70"/>
+<rect x="690.00" y="317.53" width="19.00" height="1.47" fill="#007A70"/>
+<rect x="711.00" y="315.97" width="19.00" height="3.03" fill="#007A70"/>
+<rect x="732.00" y="311.11" width="19.00" height="7.89" fill="#007A70"/>
+<rect x="753.00" y="305.60" width="19.00" height="13.40" fill="#007A70"/>
+<rect x="774.00" y="294.31" width="19.00" height="24.69" fill="#007A70"/>
+<rect x="795.00" y="281.73" width="19.00" height="37.27" fill="#007A70"/>
+<rect x="816.00" y="256.40" width="19.00" height="62.60" fill="#007A70"/>
+<rect x="837.00" y="227.39" width="19.00" height="91.61" fill="#007A70"/>
+<rect x="858.00" y="201.60" width="19.00" height="117.40" fill="#007A70"/>
+<rect x="879.00" y="161.21" width="19.00" height="157.79" fill="#007A70"/>
+<rect x="900.00" y="137.16" width="19.00" height="181.84" fill="#007A70"/>
+<circle cx="112.00" cy="135.00" r="6" fill="#007A70"/>
+<text x="130.00" y="140.00" fill="#007A70" font-size="16" text-anchor="start" font-weight="700">Labeled duplicates   mean 0.8715</text>
+<rect x="81.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="102.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="123.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="144.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="165.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="186.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="207.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="228.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="249.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="270.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="291.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="312.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="333.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="354.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="375.00" y="318.91" width="19.00" height="0.09" fill="#4269B0"/>
+<rect x="396.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="417.00" y="318.27" width="19.00" height="0.73" fill="#4269B0"/>
+<rect x="438.00" y="309.36" width="19.00" height="9.64" fill="#4269B0"/>
+<rect x="459.00" y="261.54" width="19.00" height="57.46" fill="#4269B0"/>
+<rect x="480.00" y="174.06" width="19.00" height="144.94" fill="#4269B0"/>
+<rect x="501.00" y="124.40" width="19.00" height="194.60" fill="#4269B0"/>
+<rect x="522.00" y="172.50" width="19.00" height="146.50" fill="#4269B0"/>
+<rect x="543.00" y="241.71" width="19.00" height="77.29" fill="#4269B0"/>
+<rect x="564.00" y="283.48" width="19.00" height="35.52" fill="#4269B0"/>
+<rect x="585.00" y="301.10" width="19.00" height="17.90" fill="#4269B0"/>
+<rect x="606.00" y="310.46" width="19.00" height="8.54" fill="#4269B0"/>
+<rect x="627.00" y="315.97" width="19.00" height="3.03" fill="#4269B0"/>
+<rect x="648.00" y="317.07" width="19.00" height="1.93" fill="#4269B0"/>
+<rect x="669.00" y="317.81" width="19.00" height="1.19" fill="#4269B0"/>
+<rect x="690.00" y="318.54" width="19.00" height="0.46" fill="#4269B0"/>
+<rect x="711.00" y="318.91" width="19.00" height="0.09" fill="#4269B0"/>
+<rect x="732.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="753.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="774.00" y="318.91" width="19.00" height="0.09" fill="#4269B0"/>
+<rect x="795.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="816.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="837.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="858.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="879.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<rect x="900.00" y="319.00" width="19.00" height="0.00" fill="#4269B0"/>
+<circle cx="112.00" cy="166.00" r="6" fill="#4269B0"/>
+<text x="130.00" y="171.00" fill="#4269B0" font-size="16" text-anchor="start" font-weight="700">Random pairs   mean 0.0449</text>
+</g></svg>

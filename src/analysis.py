@@ -1,6 +1,7 @@
 """Inspect MiniLM vectors on dev and trace example searches through the cascade."""
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +51,37 @@ def inspect_vectors(cfg: dict) -> dict:
                 queries=len(queries), seed=cfg["seed"], device=str(model.device),
                 duplicate_cosines=distribution(np.clip(positives, -1, 1), bins),
                 random_cosines=distribution(np.clip(random_pairs, -1, 1), bins))
+
+
+def lexical_recovery(run: Path, dense: str, cfg: dict) -> dict:
+    """Follow labeled duplicates missed by dense retrieval but found by BM25."""
+    labels = {qid: docs for qid, _, docs in load_queries(
+        Path(cfg["data"]), cfg["split"], cfg["limit"], cfg["seed"]
+    )}
+    counts = Counter()
+    with (run / f"rrf_{dense}" / "rankings.jsonl").open() as fused, \
+            (run / f"rerank_{dense}" / "rankings.jsonl").open() as reranked:
+        for first, second in zip(fused, reranked, strict=True):
+            row, ce = json.loads(first), json.loads(second)
+            if row["query_id"] != ce["query_id"] or row["fused"] != ce["fused"]:
+                raise ValueError(f"Hybrid runs differ for query {row['query_id']}")
+            docs = labels[row["query_id"]]
+            missed = docs - set(row["dense"])
+            found = missed & set(row["bm25"])
+            top = docs & set(row["dense"][:10])
+            fused_top = docs.intersection(row["final"][:10])
+            first_hit = bool(docs.intersection(row["final"][:1]))
+            reranked_hit = bool(docs.intersection(ce["final"][:1]))
+            counts.update(positives=len(docs), missed_by_dense=len(missed), found_by_bm25=len(found),
+                          queries_with_recovery=bool(found),
+                          in_fused_pool=len(found & set(row["fused"])),
+                          in_rrf_top10=len(found & set(row["final"])),
+                          in_reranked_top10=len(found & set(ce["final"])),
+                          dense_top10=len(top), dropped_by_rrf=len(top - fused_top),
+                          added_by_rrf=len(fused_top - top),
+                          first_hit_gained=reranked_hit and not first_hit,
+                          first_hit_lost=first_hit and not reranked_hit)
+    return dict(queries=len(labels), **counts)
 
 
 def traces(path: Path, cfg: dict) -> dict:
